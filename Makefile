@@ -49,22 +49,17 @@ clean:
 		test-result.xml htmlcov fab.log .coverage __pycache__ \
 		*/__pycache__ deb_dist .mypy_cache .pytest_cache
 
-pep8:
-	flake8 --max-line-length=88 --extend-ignore=E203 --exit-zero $(REPO_NAME)/*.py
-
-flake8: pep8
-
 lint:
-	pylint --msg-template="{path}:{line}: [{msg_id}({symbol}), {obj}] {msg}" \
-		--max-line-length=88 -r n $(REPO_NAME)/*.py || exit 0
+	ruff check
+	ruff format --check
 
-pylint: lint
+check: lint mypy pytest
 
 checkmetadata:
 	python3 setup.py check -s --restructuredtext
 
 mypy:
-	mypy --strict .
+	mypy
 
 pytest:
 	pytest
@@ -74,8 +69,8 @@ test: editable install_test_requirements pytest
 test_cov:
 	pytest --cov=$(REPO_NAME) --cov-report term-missing
 
-black:
-	black .
+format:
+	ruff format
 
 mkdocs:
 	pip install -r docs/requirements.txt
