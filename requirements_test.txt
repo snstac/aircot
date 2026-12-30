@@ -1,5 +1,5 @@
-pytest-asyncio
+pytest>=8
 pytest-cov
-pylint
-flake8
-black
+ruff>=0.9
+mypy>=1.13
+types-setuptools

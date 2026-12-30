@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # constants.py from https://github.com/snstac/aircot
 #
 # Copyright Sensors & Signals LLC https://www.snstac.com
@@ -31,18 +30,18 @@ from pathlib import Path
 
 LOG_LEVEL: int = logging.INFO
 LOG_FORMAT: logging.Formatter = logging.Formatter(
-    ("%(asctime)s aircot %(levelname)s - %(message)s")
+    "%(asctime)s aircot %(levelname)s - %(message)s"
 )
 
 if bool(os.environ.get("DEBUG")):
     LOG_LEVEL = logging.DEBUG
     LOG_FORMAT = logging.Formatter(
-        (
-            "%(asctime)s aircot %(levelname)s %(name)s.%(funcName)s:%(lineno)d - "
-            "%(message)s"
-        )
+        "%(asctime)s aircot %(levelname)s %(name)s.%(funcName)s:%(lineno)d - "
+        "%(message)s"
     )
-    logging.debug("aircot Debugging Enabled via DEBUG Environment Variable.")
+    logging.getLogger(__name__).debug(
+        "aircot Debugging Enabled via DEBUG Environment Variable."
+    )
 
 DEFAULT_COT_STALE: int = 120
 DEFAULT_COT_VAL: str = "9999999.0"
@@ -55,7 +54,7 @@ DEFAULT_ADSB_ID_DB: str = "cotdb_indexed.json"
 # FIXME: Maybe transition this to a text file?
 #  3LD identifiers change rapidly, not major airlines, but there are hundreds of
 #  these world wide...
-DOMESTIC_US_AIRLINES: list = [
+DOMESTIC_US_AIRLINES: list[str] = [
     "AAL",  # American Airlines
     "UAL",  # United Airlines
     "FDX",  # FedEx
@@ -82,7 +81,7 @@ DOMESTIC_US_AIRLINES: list = [
     "XOJ",  # XOJET
 ]
 
-DEFAULT_HEX_RANGES: dict = {
+DEFAULT_HEX_RANGES: dict[str, dict[str, int]] = {
     # Known 'friendly' ICAO hex ranges for civilian and military aircraft
     # Key format: "<COUNTRY>-<AFFILIATION>" where affiliation is CIV or MIL
     "US-CIV": {"start": 0xA00000, "end": 0xADF7C7},

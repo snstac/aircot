@@ -1,5 +1,5 @@
 AirCOT is installed as a dependency for various other programs (see above) but can be installed and updated
-independently.
+independently. The Python package requires Python 3.11 or newer.
 
 ## Debian, Ubuntu, Raspberry Pi
 
@@ -20,5 +20,6 @@ python3 -m pip install aircot
 ```sh linenums="1"
 git clone https://github.com/snstac/aircot.git
 cd aircot/
-python3 setup.py install
+python3 -m pip install -e '.[test]'
+make check
 ```

@@ -1,5 +1,3 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # Copyright Sensors & Signals LLC https://www.snstac.com
 #
@@ -18,37 +16,66 @@
 
 """Aircraft classifier for TAK."""
 
-
-from .constants import (  # NOQA
+from .constants import (
+    DEFAULT_COT_STALE,
+    DEFAULT_COTDB_FILE,
+    DEFAULT_COUNTRIES_FILE,
+    ISO_8601_UTC,
     LOG_FORMAT,
     LOG_LEVEL,
-    DEFAULT_COT_STALE,
-    ISO_8601_UTC,
-    DEFAULT_COTDB_FILE,
-    DEFAULT_COUNTRIES_FILE
 )
-
-from .functions import (  # NOQA
+from .functions import (
     adsb_to_cot_type,
-    dolphin,
-    lookup_country,
     cot_type_from_category,
-    is_dolphin,
-    get_icao_range,
-    icao_in_known_range,
-    set_friendly_mil,
-    set_neutral_civ,
-    is_known_country_icao,
+    dolphin,
     get_civ,
-    is_civ,
-    is_tw,
-    set_domestic_us,
     get_hae,
+    get_icao_range,
+    get_known_craft,
     get_speed,
-    set_name_callsign,
+    icao_in_known_range,
+    icao_int_to_hex,
+    is_civ,
+    is_dolphin,
+    is_known_country_icao,
+    is_tw,
+    lookup_country,
+    read_known_craft,
     set_category,
     set_cot_type,
-    icao_int_to_hex,
-    read_known_craft,
-    get_known_craft,
+    set_domestic_us,
+    set_friendly_mil,
+    set_name_callsign,
+    set_neutral_civ,
 )
+
+__all__ = [
+    "DEFAULT_COTDB_FILE",
+    "DEFAULT_COT_STALE",
+    "DEFAULT_COUNTRIES_FILE",
+    "ISO_8601_UTC",
+    "LOG_FORMAT",
+    "LOG_LEVEL",
+    "adsb_to_cot_type",
+    "cot_type_from_category",
+    "dolphin",
+    "get_civ",
+    "get_hae",
+    "get_icao_range",
+    "get_known_craft",
+    "get_speed",
+    "icao_in_known_range",
+    "icao_int_to_hex",
+    "is_civ",
+    "is_dolphin",
+    "is_known_country_icao",
+    "is_tw",
+    "lookup_country",
+    "read_known_craft",
+    "set_category",
+    "set_cot_type",
+    "set_domestic_us",
+    "set_friendly_mil",
+    "set_name_callsign",
+    "set_neutral_civ",
+]

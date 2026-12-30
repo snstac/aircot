@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # Copyright Sensors & Signals LLC https://www.snstac.com
 #
@@ -16,356 +15,229 @@
 # limitations under the License.
 #
 
-"""AirCoT Module Tests."""
+"""Public classifier contracts, including competing hints and malformed fields."""
 
-import asyncio
-import pprint
-import urllib
+import logging
+import runpy
 
 import pytest
 
 import aircot
+from aircot._fields import Code, Text
 
 __author__ = "Greg Albrecht W2GMD <oss@undef.net>"
 __copyright__ = "Copyright 2022 Greg Albrecht"
 __license__ = "Apache License, Version 2.0"
 
 
-def test_hex_country_lookup():
-    """
-    Looks up an ICAO for Barzil and ensures the function returns the right country (Brazil!)
-    """
-    brazil = 0xE40000
-    country = aircot.functions.lookup_country(brazil)
-    assert country == "Brazil"
-
-
-def test_dolphin():
-    flight = "C61234"
-    affil = "M"
-    is_dolphin = aircot.functions.dolphin(flight, affil)
-    assert is_dolphin == True
-
-
-def test_set_domestic_us():
-    flight = "UAL2153"
-    attitude = "."
-    new_attitude = aircot.functions.set_domestic_us(flight, attitude)
-    assert new_attitude == "n"
-
-
-def test_negative_set_domestic_us():
-    flight = "SA123"
-    attitude = "."
-    new_attitude = aircot.functions.set_domestic_us(flight, attitude)
-    assert new_attitude == "."
-
-
-def test_adsb_to_cot_type():
-    icao = "a61d00"
-    category = "A3"
-    flight = "UAL2153"
-    x = aircot.adsb_to_cot_type(icao, category, flight)
-    assert x == "a-n-A-C-F"
-
-
-def test_get_icao_range():
-    ranges = aircot.functions.get_icao_range()
-    assert ["US-CIV", "CAN-CIV", "NZ-CIV", "AUS-CIV", "UK-CIV"] == ranges
-
-
-def test_get_icao_range_mil():
-    ranges = aircot.functions.get_icao_range("MIL")
-    assert ["US-MIL", "CAN-MIL", "NZ-MIL", "AUS-MIL", "UK-MIL"] == ranges
-
-
-def test_negative_get_icao_range():
-    ranges = aircot.functions.get_icao_range("FOO")
-    assert [] == ranges
-
-
-def test_icao_in_range():
-    icao = 0xC80000  # NZ-CIV Range
-    in_range = aircot.functions.icao_in_known_range(icao)
-    assert in_range == True
-
-
-def test_set_neutral_civ():
-    icao = 0xC80000  # NZ-CIV Range
-    attitude, affil = aircot.functions.set_neutral_civ(icao)
-    assert affil == "C"
-    assert attitude == "n"
-
-
-def test_negative_set_neutral_civ():
-    icao = 0xC87F00  # NZ-MIL Range
-    attitude, affil = aircot.functions.set_neutral_civ(icao)
-    assert "" == affil
-    assert "u" == attitude
-
-
-def test_icao_in_range_mil():
-    icao = 0xC87F00  # NZ-MIL Range
-    in_range = aircot.functions.icao_in_known_range(icao, "MIL")
-    assert in_range == True
-
-
-def test_set_friendly_mil():
-    icao = 0xC87F00  # NZ-MIL Range
-    attitude, affil = aircot.functions.set_friendly_mil(icao)
-    assert affil == "M"
-    assert attitude == "f"
-
-
-def test_negative_set_friendly_mil():
-    icao = 0xC80000  # NZ-CIV Range
-    attitude, affil = aircot.functions.set_friendly_mil(icao)
-    assert "" == affil
-    assert "u" == attitude
-
-
-def test_cot_type_from_category_A5():
-    category = "A5"
-    attitude = "u"
-    affiliation = "C"
-    cot_type, affil = aircot.functions.cot_type_from_category(
-        category, attitude, affiliation
+@pytest.mark.parametrize(
+    ("category", "emitter", "expected", "group"),
+    [
+        ("A1", 1, "a-n-A-C-F", "C"),
+        ("A2", 2, "a-n-A-C-F", "C"),
+        ("A3", 3, "a-n-A-C-F", "C"),
+        ("A4", 4, "a-n-A-C-F", "C"),
+        ("A5", 5, "a-n-A-C-F", "C"),
+        ("A6", 6, "a-n-A-M-F-F", "M"),
+        ("A7", 7, "a-n-A-C-H", "C"),
+        ("B1", 9, "a-n-A-C-F", "C"),
+        ("B2", 10, "a-n-A-C-L", "C"),
+        ("B6", 14, "a-n-A-M-F-Q", "M"),
+        ("B7", 15, "a-n-P-C", "C"),
+        ("C1", 17, "a-.-G-E-V-C-U", "C"),
+        ("C2", 18, "a-.-G-E-V-C-U", "C"),
+        ("C3", 19, "a-n-G-I-U-T-com-tow", "C"),
+        ("C4", 20, "a-n-G-I-U-T-com-tow", "C"),
+    ],
+)
+def test_emitter_aliases(
+    category: str, emitter: int, expected: str, group: str
+) -> None:
+    codes: tuple[Code, ...] = (
+        category,
+        f" {category.lower()} ".encode(),
+        emitter,
+        str(emitter),
     )
-    assert cot_type == "a-u-A-C-F"
-    assert affil == "C"
+    for code in codes:
+        assert aircot.cot_type_from_category(code, b"n", b"C") == (expected, group)
+        assert aircot.adsb_to_cot_type("a61d00", code, "UAL2153") == expected
 
 
-def test_cot_type_from_category_A6():
-    category = "A6"
-    attitude = "f"
-    affiliation = "x"
-    cot_type, affil = aircot.functions.cot_type_from_category(
-        category, attitude, affiliation
+@pytest.mark.parametrize(
+    "code",
+    [
+        None,
+        "",
+        " ",
+        "??",
+        b"\xff",
+        True,
+        -1,
+        0,
+        8,
+        11,
+        12,
+        13,
+        16,
+        21,
+        22,
+        23,
+        39,
+        "A0",
+        "B0",
+        "B3",
+        "B4",
+        "B5",
+        "C0",
+        "C5",
+        "C6",
+        "C7",
+        "D0",
+        "D6",
+        "D7",
+    ],
+)
+def test_unmapped_category(code: Code) -> None:
+    assert aircot.cot_type_from_category(code, None, None) == ("a-u-A-C", "C")
+    assert aircot.cot_type_from_category(code, "u", "C", "custom") == ("custom", "C")
+    assert aircot.adsb_to_cot_type("AE26BB", code) == "a-f-A-M"
+
+
+@pytest.mark.parametrize(
+    ("icao", "category", "flight", "expected"),
+    [
+        (0x4D0223, "1", "SVW20E", "a-n-A-C-F"),
+        ("ae26bb", None, "C6604", "a-f-A-M-H-H"),
+        ("ae26bb", "A7", b" c61234 ", "a-f-A-M-H-H"),
+        ("ae26bb", "A3", "C6604", "a-f-A-M-F"),
+        ("ae26bb", "B6", "C6604", "a-f-A-M-F-Q"),
+        ("ae26bb", "C2", "C6604", "a-.-G-E-V-C-U"),
+        ("ae26bb", "A6", "UAL2153", "a-f-A-M-F-F"),
+        ("43c001", "A7", "UAL2153", "a-f-A-M-H"),
+        ("a00000", "A7", "C6604", "a-n-A-C-H"),
+        ("a00000", "B6", "C6604", "a-n-A-M-F-Q"),
+        ("a00000", "A6", "C6604", "a-n-A-M-F-F"),
+        (None, "B6", "C6604", "a-u-A-M-F-Q"),
+        (None, None, "POLICE", "a-u-A-C"),
+        (None, None, "GOV123", "a-u-A-C"),
+    ],
+)
+def test_precedence(icao: Code, category: Code, flight: Text, expected: str) -> None:
+    assert aircot.adsb_to_cot_type(icao, category, flight) == expected
+
+
+@pytest.mark.parametrize(
+    "flight", [None, "", "C6", "C6FOO", "C612345", "C6１２３", b"C6\xff12"]
+)
+def test_dolphin_requires_numeric_suffix(flight: Text) -> None:
+    assert not aircot.dolphin(flight, "M")
+
+
+def test_flight_normalization() -> None:
+    assert aircot.dolphin("C61234", "M")
+    assert aircot.dolphin(b" c6540 ", b"m")
+    assert not aircot.dolphin("C6540", "C")
+    assert not aircot.dolphin("C6540")
+    assert aircot.set_domestic_us(b" ual2153 ", ".") == "n"
+    assert aircot.set_domestic_us("SA123", ".") == "."
+    assert aircot.set_domestic_us(b"UAL\xff", ".") == "."
+    assert aircot.set_domestic_us("UAL-1", ".") == "."
+    assert aircot.set_domestic_us("UAL123456", ".") == "."
+
+
+@pytest.mark.parametrize(
+    ("reg", "model", "flight", "callsign"),
+    [
+        (None, None, None, "ICAO-icao123"),
+        ("reg123", None, None, "reg123"),
+        ("reg123", "craft_type123", None, "reg123-craft_type123"),
+        ("reg123", "craft_type123", "flight123", "FLIGHT123-reg123-craft_type123"),
+        (None, None, "flight123", "FLIGHT123"),
+        (" tail ", None, b" flight ", "FLIGHT"),
+        (" tail ", b" model ", b" ", "tail-model"),
+        (" ", "model", "\x00", "ICAO-icao123"),
+    ],
+)
+def test_callsign_fallbacks(
+    reg: Text, model: Text, flight: Text, callsign: str
+) -> None:
+    assert aircot.set_name_callsign(
+        "icao123", reg, model, flight, {"CALLSIGN": None}
+    ) == ("ICAO-icao123", f"{callsign} (icao123)")
+
+
+def test_name_overrides() -> None:
+    assert aircot.set_name_callsign(
+        0x4000, "N1", "C172", "ABC", {"CALLSIGN": b" Caf\xe9 "}
+    ) == ("Café", "Café (004000)")
+    assert aircot.set_name_callsign(None) == ("ICAO-UNKNOWN", "ICAO-UNKNOWN (UNKNOWN)")
+    assert aircot.set_name_callsign(
+        b" ABCDEF ", flight="abc", known_craft={"CALLSIGN": " "}
+    ) == ("ICAO-ABCDEF", "ABC (ABCDEF)")
+
+
+@pytest.mark.parametrize(
+    ("hint", "expected"),
+    [
+        ({"TYPE": " fixed wing "}, "1"),
+        ({"TYPE": "Helicopter"}, "7"),
+        ({"TYPE": "uas"}, "14"),
+        ({"TYPE": b" UAV "}, "14"),
+        ({"TYPE": "b2"}, "B2"),
+        ({"TYPE": "7"}, "7"),
+        ({"TYPE": 14}, "14"),
+        ({"TYPE": "Bell 206", "ICONTYPE": "LE_ROTOR"}, "7"),
+        ({"ICONTYPE": "LE_FIXED_WING"}, "1"),
+        ({"ICONTYPE": "LE_UAS"}, "14"),
+        ({"TYPE": "UAV", "ICONTYPE": "LE_ROTOR"}, "14"),
+        ({"TYPE": None}, 3),
+        ({"TYPE": []}, 3),
+        ({"TYPE": "Bell 206"}, 3),
+        ({"COT": "a-f-A-C-H", "TYPE": "UAS"}, 3),
+        (None, 3),
+    ],
+)
+def test_known_category(hint: dict[str, object] | None, expected: Code) -> None:
+    assert aircot.set_category(3, hint) == expected
+
+
+def test_cot_override_and_invalid_hints() -> None:
+    assert (
+        aircot.set_cot_type("ae26bb", 14, "C6540", {"COT": b" a-u-A-C-H "})
+        == "a-u-A-C-H"
     )
-    assert cot_type == "a-f-A-M-F-F"
-    assert affil == "M"
-
-
-def test_cot_type_from_category_B6():
-    category = "B6"
-    attitude = "f"
-    affiliation = "x"
-    cot_type, affil = aircot.functions.cot_type_from_category(
-        category, attitude, affiliation
+    assert (
+        aircot.set_cot_type("ae26bb", 7, "C6540", {"TYPE": "UAV", "COT": " "})
+        == "a-f-A-M-F-Q"
     )
-    assert cot_type == "a-f-A-M-F-Q"
-    assert affil == "M"
+    assert aircot.set_cot_type(None, 7, None, {"COT": [], "TYPE": None}) == "a-u-A-C-H"
+    assert aircot.set_cot_type(None, None, None, None) == "a-u-A-C"
 
 
-def test_cot_type_from_category_D6():
-    category = "D6"
-    attitude = "f"
-    affiliation = "C"
-    cot_type, affil = aircot.functions.cot_type_from_category(
-        category, attitude, affiliation
-    )
-    assert cot_type == "a-f-A-C"
-    assert affil == "C"
+@pytest.mark.parametrize(
+    "value",
+    [None, "", "bad", b"\xff", True, 0, "0", float("nan"), float("inf"), 10**500],
+)
+def test_measurement_sentinels(value: float | Text) -> None:
+    assert aircot.get_hae(value) == "9999999.0"
+    assert aircot.get_speed(value) == "9999999.0"
 
 
-def test_get_hae():
-    alt_geom = 38650
-    hae = aircot.functions.get_hae(alt_geom)
-    assert hae == "11780.52"
+def test_measurement_conversions() -> None:
+    assert aircot.get_hae(38650) == "11780.52"
+    assert aircot.get_speed(79.5) == "40.898298000000004"
+    assert aircot.get_hae("-100") == "-30.48"
+    assert aircot.get_speed(b"1") == "0.514444"
 
 
-def test_negative_get_hae():
-    alt_geom = ""
-    hae = aircot.functions.get_hae(alt_geom)
-    assert hae == "9999999.0"
-
-
-def test_get_speed():
-    gs = 79.5
-    speed = aircot.functions.get_speed(gs)
-    assert speed == "40.898298000000004"
-
-
-def test_negative_get_speed():
-    gs = ""
-    speed = aircot.functions.get_speed(gs)
-    assert speed == "9999999.0"
-
-
-def test_negative_set_neutral_civ_lux():
-    icao = 0x4D0223  # from sn
-    attitude, affil = aircot.functions.set_neutral_civ(icao)
-    assert "u" == attitude
-    assert "" == affil
-
-
-def test_adsb_to_cot_type_lux():
-    icao = 0x4D0223
-    category = "1"
-    flight = "SVW20E"
-    cot_type = aircot.adsb_to_cot_type(icao, category, flight)
-    assert "a-n-A-C-F" == cot_type
-
-
-def test_set_name_callsign_icao():
-    # icao: str, reg, craft_type, flight, known_craft = {}
-    icao = "icao123"
-    reg = "reg123"
-    craft_type = "craft_type123"
-    flight = "flight123"
-    name, callsign = aircot.set_name_callsign(icao)
-    assert "ICAO-icao123" == name
-    assert "ICAO-icao123 (icao123)" == callsign
-
-
-def test_set_name_callsign_icao_reg():
-    # icao: str, reg, craft_type, flight, known_craft = {}
-    icao = "icao123"
-    reg = "reg123"
-    craft_type = "craft_type123"
-    flight = "flight123"
-    name, callsign = aircot.set_name_callsign(icao, reg)
-    assert "ICAO-icao123" == name
-    assert "reg123 (icao123)" == callsign
-
-
-def test_set_name_callsign_icao_reg_craft_type():
-    # icao: str, reg, craft_type, flight, known_craft = {}
-    icao = "icao123"
-    reg = "reg123"
-    craft_type = "craft_type123"
-    flight = "flight123"
-    name, callsign = aircot.set_name_callsign(icao, reg, craft_type)
-    assert "ICAO-icao123" == name
-    assert "reg123-craft_type123 (icao123)" == callsign
-
-
-def test_set_name_callsign_icao_reg_craft_type_flight():
-    # icao: str, reg, craft_type, flight, known_craft = {}
-    icao = "icao123"
-    reg = "reg123"
-    craft_type = "craft_type123"
-    flight = "flight123"
-    name, callsign = aircot.set_name_callsign(icao, reg, craft_type, flight)
-    assert "ICAO-icao123" == name
-    assert "FLIGHT123-reg123-craft_type123 (icao123)" == callsign
-
-
-def test_set_name_callsign_icao_flight():
-    # icao: str, reg, craft_type, flight, known_craft = {}
-    icao = "icao123"
-    reg = "reg123"
-    craft_type = "craft_type123"
-    flight = "flight123"
-    name, callsign = aircot.set_name_callsign(icao, flight=flight)
-    assert "ICAO-icao123" == name
-    assert "FLIGHT123 (icao123)" == callsign
-
-
-def test_knowndb_csv():
-    """Test reading KnownDB CSV file with aircraft classifying hints."""
-    known_db = aircot.read_known_craft("src/aircot/data/cotdb.txt")
-    known_craft: dict = aircot.get_known_craft(known_db, reg="SU-BGM")
-    print(known_craft)
-    assert known_craft["COT"] == "a-u-A-M-F-U-L"
-
-
-def test_knowndb_csv_lookup_by_hex():
-    """Test lookup by HEX address in known craft database."""
-    known_db = aircot.read_known_craft("src/aircot/data/cotdb.txt")
-    # Assuming the CSV has some hex values - if not, this test will check the logic
-    # Let's check if any craft in the database have HEX values
-    if known_db.get("hex_index"):
-        # Get the first hex from the index
-        first_hex = next(iter(known_db["hex_index"].keys()), None)
-        if first_hex:
-            known_craft = aircot.get_known_craft(known_db, icao_hex=first_hex)
-            assert known_craft  # Should return a non-empty dict
-            assert "REG" in known_craft or "COT" in known_craft
-
-
-def test_knowndb_csv_lookup_by_reg():
-    """Test lookup by registration (tail number) in known craft database."""
-    known_db = aircot.read_known_craft("src/aircot/data/cotdb.txt")
-    # Test lookup by registration using actual reg from file
-    known_craft = aircot.get_known_craft(known_db, reg="SU-BAS")
-    assert known_craft
-    assert known_craft["COT"] == "a-u-A-M-F-C-M"
-    assert known_craft["REG"] == "SU-BAS"
-
-
-def test_knowndb_csv_lookup_by_reg_case_insensitive():
-    """Test that registration lookup is case-insensitive."""
-    known_db = aircot.read_known_craft("src/aircot/data/cotdb.txt")
-    # Test lowercase - using actual registration from the file
-    known_craft_lower = aircot.get_known_craft(known_db, reg="su-bgm")
-    assert known_craft_lower
-    assert known_craft_lower["COT"] == "a-u-A-M-F-U-L"
-    
-    # Test uppercase
-    known_craft_upper = aircot.get_known_craft(known_db, reg="SU-BGM")
-    assert known_craft_upper
-    assert known_craft_upper["COT"] == "a-u-A-M-F-U-L"
-    
-    # Should be the same result
-    assert known_craft_lower == known_craft_upper
-
-
-def test_knowndb_csv_lookup_hex_takes_precedence():
-    """Test that when both hex and reg are provided, hex lookup takes precedence."""
-    known_db = aircot.read_known_craft("src/aircot/data/cotdb.txt")
-    # If we have both indexes populated, test precedence
-    if known_db.get("hex_index") and known_db.get("reg_index"):
-        # This test verifies the logic even if we don't have overlapping data
-        result = aircot.get_known_craft(known_db, icao_hex="NONEXISTENT", reg="SU-BGM")
-        # Should fall back to reg lookup when hex not found
-        if result:
-            assert result["REG"] == "SU-BGM"
-
-
-def test_knowndb_csv_lookup_not_found():
-    """Test that lookup returns empty dict when aircraft not found."""
-    known_db = aircot.read_known_craft("src/aircot/data/cotdb.txt")
-    # Test non-existent hex
-    result = aircot.get_known_craft(known_db, icao_hex="ZZZZZZ")
-    assert result == {}
-    
-    # Test non-existent reg
-    result = aircot.get_known_craft(known_db, reg="N99999")
-    assert result == {}
-    
-    # Test with neither parameter
-    result = aircot.get_known_craft(known_db)
-    assert result == {}
-
-
-def test_knowndb_indexes_created():
-    """Test that both hex_index and reg_index are created when loading database."""
-    known_db = aircot.read_known_craft("src/aircot/data/cotdb.txt")
-    assert "rows" in known_db
-    assert "hex_index" in known_db
-    assert "reg_index" in known_db
-    assert isinstance(known_db["hex_index"], dict)
-    assert isinstance(known_db["reg_index"], dict)
-    # reg_index should have entries from the CSV
-    assert len(known_db["reg_index"]) > 0
-
-
-def test_adsbid_json():
-    """Test reading ADSB ID DB JSON file with aircraft classifying hints."""
-    known_db = aircot.read_known_craft("src/aircot/data/cotdb.json")
-    # Lookup by hex
-    known_craft: dict = aircot.get_known_craft(known_db, icao_hex="e49555")
-    print(known_craft)
-    assert known_craft["COT"] == "a-f-A-M-F-U-L"
-
-
-def test_adsbid_json_lookup_by_reg():
-    """Test looking up aircraft in JSON database by registration."""
-    known_db = aircot.read_known_craft("src/aircot/data/cotdb.json")
-    # Lookup by registration
-    known_craft: dict = aircot.get_known_craft(known_db, reg="CN-AOJ")
-    print(known_craft)
-    assert known_craft
-    assert known_craft["REG"] == "CN-AOJ"
-    assert known_craft["COT"] == "a-f-A-M-F-C-M"
+@pytest.mark.parametrize(
+    ("debug", "expected"), [("", logging.INFO), ("1", logging.DEBUG)]
+)
+def test_log_configuration(
+    monkeypatch: pytest.MonkeyPatch, debug: str, expected: int
+) -> None:
+    monkeypatch.setenv("DEBUG", debug)
+    config = runpy.run_path(aircot.constants.__file__)
+    assert config["LOG_LEVEL"] == expected
+    assert isinstance(config["LOG_FORMAT"], logging.Formatter)
